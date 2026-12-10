@@ -1131,7 +1131,7 @@ body{background:var(--white);color:var(--black);overflow-x:hidden;}
 
         item.style.cursor = 'pointer';
         item.addEventListener('click', () => {
-          window.location.href = `blog.html?id=${i}`;
+          window.location.href = post.url || `/blog/${post.slug || post.id}`;
         });
       });
 

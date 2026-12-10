@@ -7,7 +7,10 @@
 (function () {
 
   /* ── 判斷目前頁面，設定 active nav link ── */
-  const page = location.pathname.split('/').pop() || 'index.html';
+  // /blog 與 /blog/{slug}（文章獨立網址）都算 blog 頁
+  const page = /^\/blog(\/|$)/.test(location.pathname)
+    ? 'blog.html'
+    : (location.pathname.split('/').pop() || 'index.html');
   const isHome = page === 'index.html' || page === '' || page === 'index_15.html';
   // Blog 目前僅提供中文內容，暫不顯示語言切換鈕
   const showLangSwitch = page !== 'blog.html';

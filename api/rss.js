@@ -1,6 +1,4 @@
-const NOTION_TOKEN = process.env.NOTION_TOKEN;
-const DATABASE_ID = process.env.NOTION_DATABASE_ID;
-const SITE_URL = 'https://www.amiistudio.com';
+import { fetchPublishedPosts, SITE_URL } from './_notion.js';
 
 function escapeXml(str) {
   return String(str || '')
@@ -13,43 +11,20 @@ function escapeXml(str) {
 
 export default async function handler(req, res) {
   try {
-    const response = await fetch(`https://api.notion.com/v1/databases/${DATABASE_ID}/query`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${NOTION_TOKEN}`,
-        'Notion-Version': '2022-06-28',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        filter: {
-          property: '狀態',
-          status: { equals: '已發布' }
-        },
-        sorts: [{ property: '發布日期', direction: 'descending' }],
-        page_size: 20,
-      })
-    });
+    const posts = (await fetchPublishedPosts()).slice(0, 20);
 
-    const data = await response.json();
-
-    const items = data.results.map(page => {
-      const props = page.properties;
-      const title = props['標題']?.title?.[0]?.plain_text || '';
-      const summary = props['摘要']?.rich_text?.[0]?.plain_text || '';
-      const publishDate = props['發布日期']?.date?.start || '';
-      const coverImage = props['封面圖']?.url || '';
-      const id = page.id;
-      const link = `${SITE_URL}/blog.html?id=${id}`;
-      const pubDate = publishDate ? new Date(publishDate).toUTCString() : '';
+    const items = posts.map(post => {
+      const link = `${SITE_URL}${post.url}`;
+      const pubDate = post.publishDate ? new Date(post.publishDate).toUTCString() : '';
 
       return `
     <item>
-      <title>${escapeXml(title)}</title>
+      <title>${escapeXml(post.title)}</title>
       <link>${escapeXml(link)}</link>
-      <guid isPermaLink="false">${escapeXml(id)}</guid>
-      <description>${escapeXml(summary)}</description>
+      <guid isPermaLink="false">${escapeXml(post.id)}</guid>
+      <description>${escapeXml(post.summary)}</description>
       ${pubDate ? `<pubDate>${pubDate}</pubDate>` : ''}
-      ${coverImage ? `<enclosure url="${escapeXml(coverImage)}" type="image/jpeg" length="0" />` : ''}
+      ${post.coverImage ? `<enclosure url="${escapeXml(encodeURI(decodeURI(post.coverImage)))}" type="image/webp" length="0" />` : ''}
     </item>`;
     }).join('');
 
@@ -57,7 +32,7 @@ export default async function handler(req, res) {
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>Design Lens f/1.21</title>
-    <link>${SITE_URL}/blog.html</link>
+    <link>${SITE_URL}/blog</link>
     <atom:link href="${SITE_URL}/api/rss" rel="self" type="application/rss+xml" />
     <description>設計觀點、美感生活與展覽紀錄</description>
     <language>zh-TW</language>

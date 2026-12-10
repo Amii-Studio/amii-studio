@@ -4,7 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
+  <!-- 文章頁（/blog/xxx）也要從網站根目錄載入 components.js、favicon 等 -->
+  <base href="/">
+  <!-- 以下 META 區塊在 /blog/{slug} 會由 api/post-page.js 換成該篇文章的 meta -->
+  <!-- META:START -->
   <title>Blog — Amii Studio</title>
+  <meta name="description" content="Design Lens f/1.21 — 設計觀點、美感生活與展覽紀錄">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Amii Studio">
+  <meta property="og:title" content="Blog — Amii Studio">
+  <meta property="og:description" content="Design Lens f/1.21 — 設計觀點、美感生活與展覽紀錄">
+  <meta property="og:url" content="https://www.amiistudio.com/blog">
+  <!-- META:END -->
+  <link rel="alternate" type="application/rss+xml" title="Design Lens f/1.21" href="/api/rss">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -686,7 +698,7 @@ function createCardHTML(article, idx) {
   const excerpt = article.summary || article.excerpt || '';
   const primaryTag = article.mainTag || article.primaryTag || '';
   return `
-    <a class="blog-card" href="#" data-tag="${primaryTag}" data-id="${idx}">
+    <a class="blog-card" href="${article.url}" data-tag="${primaryTag}" data-id="${idx}">
       <div class="blog-img">${imgHTML}</div>
       <div class="blog-card-meta">
         <span class="blog-card-tag">${primaryTag}</span>
@@ -731,15 +743,50 @@ function bindTagFilter() {
   });
 }
 
+/* ── 網址工具 ── */
+const LIST_PATH  = '/blog';
+const LIST_TITLE = 'Blog — Amii Studio';
+
+// 目前網址對應的文章代稱（/blog/xxx → xxx；列表頁 → null）
+function slugFromPath(pathname = location.pathname) {
+  const m = pathname.match(/^\/blog\/([^/]+)\/?$/);
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+}
+
+function findArticleIndex(post) {
+  if (!post) return -1;
+  return ARTICLES.findIndex(a => a.id === post.id || a.slug === post.slug);
+}
+
+// 一般左鍵點擊才攔截；Cmd/Ctrl/Shift/中鍵 讓瀏覽器照常開新分頁
+function isPlainClick(e) {
+  return !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
+}
+
 /* ── Card click 綁定（render 後呼叫） ── */
 function bindCardClicks() {
   document.querySelectorAll('.blog-card').forEach(card => {
     card.addEventListener('click', e => {
+      if (!isPlainClick(e)) return;
       e.preventDefault();
       const id = parseInt(card.dataset.id);
-      openArticle(ARTICLES[id], id);
+      openArticle(ARTICLES[id], id, { push: true });
     });
   });
+}
+
+/* ── 舊連結相容：blog.html?id=0（首頁舊連結）或 ?id=<Notion 頁面 ID>（舊 RSS）
+   正式站由 vercel.json 在伺服器端轉址；這裡是保險（例如本機直接開 blog.html） ── */
+function redirectLegacyLink() {
+  const legacyId = new URLSearchParams(location.search).get('id');
+  if (!legacyId || slugFromPath()) return false;
+  const compact = legacyId.replace(/-/g, '').toLowerCase();
+  const target = ARTICLES.find(a => a.id.replace(/-/g, '').toLowerCase() === compact)
+    || (/^\d+$/.test(legacyId) ? ARTICLES[Number(legacyId)] : null);
+  if (!target) return false;
+  location.replace(target.url);
+  return true;
 }
 
 /* ── Fetch Notion API ── */
@@ -753,8 +800,9 @@ async function fetchPosts() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
-    // data 預期為陣列，每筆含：title, excerpt, primaryTag, secondaryTags, publishDate, coverImage
     ARTICLES = Array.isArray(data) ? data : (data.posts || data.results || []);
+
+    if (redirectLegacyLink()) return;
 
     if (ARTICLES.length === 0) {
       loading.style.display = 'none';
@@ -780,11 +828,16 @@ async function fetchPosts() {
     bindTagFilter();
     bindCardClicks();
 
-    // 支援從首頁帶 ?id=N 連結直接開啟對應文章
-    const params = new URLSearchParams(location.search);
-    const deepLinkId = parseInt(params.get('id'), 10);
-    if (!isNaN(deepLinkId) && ARTICLES[deepLinkId]) {
-      setTimeout(() => openArticle(ARTICLES[deepLinkId], deepLinkId), 300);
+    // 直接開 /blog/xxx 時，文章已先顯示；列表載完後補上「上一篇／下一篇」
+    if (window.__POST__) {
+      const idx = findArticleIndex(window.__POST__);
+      if (idx !== -1) {
+        ARTICLES[idx].content = window.__POST__.content;
+        if (currentIndex === null || currentIndex === -1) {
+          currentIndex = idx;
+          renderArticleNav(idx);
+        }
+      }
     }
 
   } catch (err) {
@@ -794,15 +847,13 @@ async function fetchPosts() {
   }
 }
 
-fetchPosts();
-
 function switchArticle(id) {
   const inner = document.getElementById('article-inner');
   inner.style.opacity = '0';
   inner.style.transform = 'translateY(16px)';
   setTimeout(() => {
     document.getElementById('article-overlay').scrollTop = 0;
-    openArticle(ARTICLES[id], id);
+    openArticle(ARTICLES[id], id, { push: true });
     inner.style.transition = 'opacity 0.35s ease, transform 0.35s ease';
     inner.style.opacity = '1';
     inner.style.transform = 'translateY(0)';
@@ -810,15 +861,55 @@ function switchArticle(id) {
   }, 200);
 }
 
+// 上一篇／下一篇是真的連結（可右鍵複製、開新分頁），一般點擊則在原頁切換
+function onNavClick(e, id) {
+  if (!isPlainClick(e)) return true;
+  e.preventDefault();
+  switchArticle(id);
+  return false;
+}
+
 /* ── Article overlay ── */
 const articleOverlay = document.getElementById('article-overlay');
+let currentIndex = null;   // 目前開啟的文章在 ARTICLES 的位置；null = 沒開
 
-async function openArticle(data, id=0) {
+function lockBodyScroll() {
+  if (document.body.style.position === 'fixed') return;
   const sy = window.scrollY;
   document.body.style.top      = `-${sy}px`;
   document.body.style.position = 'fixed';
   document.body.style.left     = '0';
   document.body.style.right    = '0';
+}
+
+function renderArticleNav(idx) {
+  const nav = document.getElementById('article-nav');
+  const prev = idx > 0 ? ARTICLES[idx - 1] : null;
+  const next = idx !== -1 && idx < ARTICLES.length - 1 ? ARTICLES[idx + 1] : null;
+  nav.innerHTML = (prev
+    ? `<a class="article-nav-item prev" href="${prev.url}" onclick="return onNavClick(event, ${idx-1})">
+        <span class="article-nav-label"><span class="article-nav-arrow">←</span> 上一篇</span>
+        <span class="article-nav-title">${prev.title}</span>
+      </a>`
+    : '<div class="article-nav-placeholder"></div>') +
+  (next
+    ? `<a class="article-nav-item next" href="${next.url}" onclick="return onNavClick(event, ${idx+1})">
+        <span class="article-nav-label">下一篇 <span class="article-nav-arrow">→</span></span>
+        <span class="article-nav-title">${next.title}</span>
+      </a>`
+    : '<div class="article-nav-placeholder"></div>');
+}
+
+// options.push：把網址換成 /blog/{slug}（點卡片、上下篇）；從網址進來或按上一頁時不推
+async function openArticle(data, id = -1, options = {}) {
+  if (!data) return;
+  lockBodyScroll();
+  currentIndex = id;
+
+  if (options.push && data.url && location.pathname !== data.url) {
+    history.pushState({ slug: data.slug }, '', data.url);
+  }
+  document.title = `${data.title} — Amii Studio`;
 
   // 封面圖
   const coverEl = document.getElementById('article-cover');
@@ -837,6 +928,12 @@ async function openArticle(data, id=0) {
   ).join('');
   document.getElementById('article-date').textContent  = formatDate(data.publishDate);
   document.getElementById('article-title').textContent = data.title;
+
+  renderArticleNav(id);
+
+  articleOverlay.scrollTop = 0;
+  articleOverlay.classList.add('open');
+  document.body.classList.add('overlay-open');
 
   const bodyEl = document.getElementById('article-body');
   if (data.content) {
@@ -857,31 +954,17 @@ async function openArticle(data, id=0) {
       bodyEl.innerHTML = '<p>內文載入失敗，請重新整理頁面</p>';
     }
   }
-
-  // prev / next
-  const nav = document.getElementById('article-nav');
-  const idx = id;
-  const prev = idx > 0 ? ARTICLES[idx - 1] : null;
-  const next = idx < ARTICLES.length - 1 ? ARTICLES[idx + 1] : null;
-  nav.innerHTML = (prev
-    ? `<a class="article-nav-item prev" onclick="switchArticle(${idx-1})">
-        <span class="article-nav-label"><span class="article-nav-arrow">←</span> 上一篇</span>
-        <span class="article-nav-title">${prev.title}</span>
-      </a>`
-    : '<div class="article-nav-placeholder"></div>') +
-  (next
-    ? `<a class="article-nav-item next" onclick="switchArticle(${idx+1})">
-        <span class="article-nav-label">下一篇 <span class="article-nav-arrow">→</span></span>
-        <span class="article-nav-title">${next.title}</span>
-      </a>`
-    : '<div class="article-nav-placeholder"></div>');
-
-  articleOverlay.scrollTop = 0;
-  articleOverlay.classList.add('open');
-  document.body.classList.add('overlay-open');
 }
 
-function closeArticle() {
+// options.fromHistory：按瀏覽器上一頁觸發時不再改網址
+function closeArticle(options = {}) {
+  if (currentIndex === null) return;
+  currentIndex = null;
+  if (!options.fromHistory && slugFromPath()) {
+    history.pushState({}, '', LIST_PATH);
+  }
+  document.title = LIST_TITLE;
+
   articleOverlay.classList.add('is-closing');
   setTimeout(() => {
     articleOverlay.classList.remove('open');
@@ -896,9 +979,34 @@ function closeArticle() {
   }, 380);
 }
 
+// 瀏覽器上一頁／下一頁：依網址開或關文章
+window.addEventListener('popstate', () => {
+  const slug = slugFromPath();
+  if (!slug) {
+    closeArticle({ fromHistory: true });
+    return;
+  }
+  const idx = ARTICLES.findIndex(a => a.slug === slug);
+  if (idx !== -1) {
+    openArticle(ARTICLES[idx], idx);
+  } else if (window.__POST__ && window.__POST__.slug === slug) {
+    openArticle(window.__POST__, -1);
+  } else {
+    location.reload();
+  }
+});
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeArticle();
 });
+
+// 直接開 /blog/xxx：伺服器已附上文章資料，立刻顯示，不用等列表
+if (window.__POST__) {
+  history.replaceState({ slug: window.__POST__.slug }, '', window.__POST__.url);
+  openArticle(window.__POST__, -1);
+}
+
+fetchPosts();
 </script>
 
 </body>

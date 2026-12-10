@@ -1,0 +1,17 @@
+{
+  "functions": {
+    "api/post-page.js": { "includeFiles": "blog.html" }
+  },
+  "redirects": [
+    {
+      "source": "/blog.html",
+      "has": [{ "type": "query", "key": "id", "value": "(?<pid>.+)" }],
+      "destination": "/blog/:pid",
+      "permanent": true
+    }
+  ],
+  "rewrites": [
+    { "source": "/blog", "destination": "/blog.html" },
+    { "source": "/blog/:slug", "destination": "/api/post-page?slug=:slug" }
+  ]
+}
