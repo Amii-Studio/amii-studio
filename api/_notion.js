@@ -34,7 +34,8 @@ function blockClassAttr(value) {
 
 function richTextToHtml(richText = []) {
   return richText.map(rt => {
-    let text = escapeHtml(rt.plain_text || '');
+    // Notion 段落內換行（Shift+Enter）是 \n，網頁要轉成 <br> 才會斷行
+    let text = escapeHtml(rt.plain_text || '').replace(/\r?\n/g, '<br>');
     const ann = rt.annotations || {};
     const cls = colorClass(ann.color);
     // 顏色包在最內層，粗體等樣式才不會把顏色蓋掉
