@@ -394,6 +394,41 @@ body.overlay-open .close-btn { opacity: 1; }
       font-weight: 500;
       color: var(--black);
     }
+
+    /* 文章內連結：沿用文字顏色＋淡底線（同 Notion 預設）；在 Notion 設了顏色就跟著變色 */
+    .article-body a {
+      color: inherit;
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.2em;
+      text-decoration-color: rgba(10,10,10,0.3);
+      transition: opacity 0.2s;
+    }
+    .article-body a[class^="n-"] {
+      text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    }
+    .article-body a:hover { opacity: 0.6; }
+
+    /* Notion 文字顏色與底色（淺色模式色票） */
+    .article-body .n-gray   { color: #787774; }
+    .article-body .n-brown  { color: #9F6B53; }
+    .article-body .n-orange { color: #D9730D; }
+    .article-body .n-yellow { color: #CB912F; }
+    .article-body .n-green  { color: #448361; }
+    .article-body .n-blue   { color: #337EA9; }
+    .article-body .n-purple { color: #9065B0; }
+    .article-body .n-pink   { color: #C14C8A; }
+    .article-body .n-red    { color: #D44C47; }
+    .article-body .n-gray-bg   { background: #F1F1EF; }
+    .article-body .n-brown-bg  { background: #F4EEEE; }
+    .article-body .n-orange-bg { background: #FBECDD; }
+    .article-body .n-yellow-bg { background: #FBF3DB; }
+    .article-body .n-green-bg  { background: #EDF3EC; }
+    .article-body .n-blue-bg   { background: #E7F3F8; }
+    .article-body .n-purple-bg { background: #F4F0F7; }
+    .article-body .n-pink-bg   { background: #F9EEF3; }
+    .article-body .n-red-bg    { background: #FDEBEC; }
+    .article-body span[class$="-bg"] { padding: 0.05em 0.2em; border-radius: 3px; }
     .article-body h3 {
       font-size: clamp(1rem, 1.3vw, 1.15rem);
       font-weight: 500;

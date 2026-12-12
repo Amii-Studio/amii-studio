@@ -16,16 +16,39 @@ export function escapeHtml(text) {
     .replace(/>/g, '&gt;');
 }
 
+// Notion 文字顏色／底色（例如 "blue"、"blue_background"）→ CSS class（n-blue、n-blue-bg），色票定義在 blog.html
+const NOTION_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
+
+function colorClass(color) {
+  if (!color || color === 'default') return '';
+  const [name, bg] = String(color).split('_');
+  if (!NOTION_COLORS.includes(name)) return '';
+  return bg === 'background' ? `n-${name}-bg` : `n-${name}`;
+}
+
+// 區塊（段落、標題、清單、引言）整段設定的顏色
+function blockClassAttr(value) {
+  const cls = colorClass(value?.color);
+  return cls ? ` class="${cls}"` : '';
+}
+
 function richTextToHtml(richText = []) {
   return richText.map(rt => {
     let text = escapeHtml(rt.plain_text || '');
     const ann = rt.annotations || {};
+    const cls = colorClass(ann.color);
+    // 顏色包在最內層，粗體等樣式才不會把顏色蓋掉
+    if (cls) text = `<span class="${cls}">${text}</span>`;
     if (ann.code) text = `<code>${text}</code>`;
     if (ann.bold) text = `<strong>${text}</strong>`;
     if (ann.italic) text = `<em>${text}</em>`;
     if (ann.strikethrough) text = `<del>${text}</del>`;
     if (ann.underline) text = `<u>${text}</u>`;
-    if (rt.href) text = `<a href="${rt.href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+    if (rt.href) {
+      // 連結也掛同一個顏色 class，底線才會跟文字同色
+      const linkCls = cls && !cls.endsWith('-bg') ? ` class="${cls}"` : '';
+      text = `<a href="${escapeHtml(rt.href).replace(/"/g, '&quot;')}"${linkCls} target="_blank" rel="noopener noreferrer">${text}</a>`;
+    }
     return text;
   }).join('');
 }
@@ -76,7 +99,7 @@ async function blocksToHtml(blocks) {
         flushList();
         listType = tag;
       }
-      listBuffer.push(`<li>${text}${childrenHtml}</li>`);
+      listBuffer.push(`<li${blockClassAttr(value)}>${text}${childrenHtml}</li>`);
       continue;
     }
 
@@ -84,19 +107,19 @@ async function blocksToHtml(blocks) {
 
     switch (type) {
       case 'paragraph':
-        htmlParts.push(`<p>${text}</p>${childrenHtml}`);
+        htmlParts.push(`<p${blockClassAttr(value)}>${text}</p>${childrenHtml}`);
         break;
       case 'heading_1':
-        htmlParts.push(`<h1>${text}</h1>`);
+        htmlParts.push(`<h1${blockClassAttr(value)}>${text}</h1>`);
         break;
       case 'heading_2':
-        htmlParts.push(`<h2>${text}</h2>`);
+        htmlParts.push(`<h2${blockClassAttr(value)}>${text}</h2>`);
         break;
       case 'heading_3':
-        htmlParts.push(`<h3>${text}</h3>`);
+        htmlParts.push(`<h3${blockClassAttr(value)}>${text}</h3>`);
         break;
       case 'quote':
-        htmlParts.push(`<blockquote>${text}${childrenHtml}</blockquote>`);
+        htmlParts.push(`<blockquote${blockClassAttr(value)}>${text}${childrenHtml}</blockquote>`);
         break;
       case 'code':
         htmlParts.push(`<pre><code>${escapeHtml((value.rich_text || []).map(rt => rt.plain_text).join(''))}</code></pre>`);
